@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Low-Poly Ayna Odası</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #14171a;
+      color: #eef1f4;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      user-select: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(14, 17, 21, 0.62);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      z-index: 10;
+      cursor: pointer;
+      transition: opacity 0.25s ease;
+    }
+
+    #overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .panel {
+      width: min(90vw, 410px);
+      padding: 28px 30px;
+      border-radius: 16px;
+      background: rgba(24, 28, 33, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      text-align: center;
+    }
+
+    .badge {
+      display: inline-block;
+      margin-bottom: 12px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(216, 168, 46, 0.16);
+      border: 1px solid rgba(216, 168, 46, 0.42);
+      color: #e6be53;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      line-height: 1.5;
+      color: rgba(238, 241, 244, 0.72);
+      margin-bottom: 20px;
+    }
+
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 22px;
+      border-radius: 10px;
+      background: #d8a82e;
+      color: #191d14;
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 18px;
+      box-shadow: 0 6px 20px rgba(216, 168, 46, 0.25);
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px 12px;
+      text-align: left;
+      padding-top: 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 12px;
+      color: rgba(238, 241, 244, 0.78);
+    }
+
+    .controls span strong {
+      color: #f4f6f8;
+      font-weight: 600;
+    }
+
+    #crosshair {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.78);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 5;
+    }
+
+    #crosshair.active {
+      opacity: 1;
+    }
+
+    #hud {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: rgba(18, 22, 26, 0.58);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: rgba(238, 241, 244, 0.8);
+      font-size: 12px;
+      letter-spacing: 0.01em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      z-index: 5;
+    }
+
+    #hud.active {
+      opacity: 1;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="overlay">
+    <div class="panel">
+      <div class="badge">Low-Poly Ayna Odası</div>
+      <h1>Karakter İnceleme</h1>
+      <p class="subtitle">
+        Dört duvarı gerçek zamanlı ayna kaplı odada ortadaki klonu ve kendi yansımanı birinci şahıs bakış açısıyla incele.
+      </p>
+      <div class="cta">Başlamak için tıkla</div>
+      <div class="controls">
+        <span><strong>WASD / Oklar</strong> — Yürü</span>
+        <span><strong>Shift</strong> — Hızlan</span>
+        <span><strong>Space</strong> — Zıpla</span>
+        <span><strong>Fare</strong> — Bakış</span>
+        <span><strong>R</strong> — Başlangıca dön</span>
+        <span><strong>Esc</strong> — Kilidi aç</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="hud">WASD: Hareket · Shift: Koş · Space: Zıpla · R: Sıfırla · Esc: Çık</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { createCharacter } from './character.js';
+    import { createMirrorRoom } from './room.js';
+
+    const START_POS = new THREE.Vector3(0, 0, 3.35);
+    const EYE_HEIGHT = 1.56;
+    const PLAYER_RADIUS = 0.42;
+    const WALK_SPEED = 3.2;
+    const SPRINT_SPEED = 5.4;
+    const JUMP_VELOCITY = 6.2;
+    const GRAVITY = 16.5;
+    const MOUSE_SENSITIVITY = 0.0022;
+    const MAX_PITCH = 1.38;
+
+    const overlay = document.getElementById('overlay');
+    const crosshair = document.getElementById('crosshair');
+    const hud = document.getElementById('hud');
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x181b20);
+
+    const camera = new THREE.PerspectiveCamera(
+      68,
+      window.innerWidth / window.innerHeight,
+      0.08,
+      60
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance'
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    const cloneCharacter = createCharacter({
+      isPlayer: false,
+      pose: 'reference'
+    });
+    cloneCharacter.position.set(0, 0, 0);
+    cloneCharacter.rotation.y = 0;
+    scene.add(cloneCharacter);
+
+    const playerRoot = new THREE.Group();
+    playerRoot.position.copy(START_POS);
+    scene.add(playerRoot);
+
+    const playerCharacter = createCharacter({
+      isPlayer: true,
+      pose: 'idle'
+    });
+    playerCharacter.rotation.y = Math.PI;
+    playerCharacter.visible = false;
+    playerRoot.add(playerCharacter);
+
+    const eyePivot = new THREE.Group();
+    eyePivot.position.set(0, EYE_HEIGHT, 0);
+    eyePivot.add(camera);
+    playerRoot.add(eyePivot);
+
+    let mirrorRenderDepth = 0;
+    const room = createMirrorRoom(scene, {
+      onBeforeMirrorRender: () => {
+        if (mirrorRenderDepth === 0) {
+          playerCharacter.visible = true;
+        }
+        mirrorRenderDepth += 1;
+      },
+      onAfterMirrorRender: () => {
+        mirrorRenderDepth = Math.max(0, mirrorRenderDepth - 1);
+        if (mirrorRenderDepth === 0) {
+          playerCharacter.visible = false;
+        }
+      }
+    });
+
+    const state = {
+      locked: false,
+      yaw: 0,
+      pitch: -0.02,
+      velocityY: 0,
+      grounded: true,
+      elapsed: 0,
+      keys: new Set()
+    };
+
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    const moveVec = new THREE.Vector3();
+
+    function applyCameraRotation() {
+      playerRoot.rotation.y = state.yaw;
+      eyePivot.rotation.x = state.pitch;
+    }
+
+    function resetPlayer() {
+      playerRoot.position.copy(START_POS);
+      state.yaw = 0;
+      state.pitch = -0.02;
+      state.velocityY = 0;
+      state.grounded = true;
+      applyCameraRotation();
+    }
+
+    function setPointerLockUI(locked) {
+      state.locked = locked;
+      overlay.classList.toggle('hidden', locked);
+      crosshair.classList.toggle('active', locked);
+      hud.classList.toggle('active', locked);
+      if (!locked) {
+        state.keys.clear();
+      }
+    }
+
+    overlay.addEventListener('click', () => {
+      if (!state.locked) {
+        renderer.domElement.requestPointerLock();
+      }
+    });
+
+    renderer.domElement.addEventListener('click', () => {
+      if (!state.locked) {
+        renderer.domElement.requestPointerLock();
+      }
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      setPointerLockUI(document.pointerLockElement === renderer.domElement);
+    });
+
+    document.addEventListener('pointerlockerror', () => {
+      setPointerLockUI(false);
+    });
+
+    document.addEventListener('mousemove', (event) => {
+      if (!state.locked) return;
+      state.yaw -= event.movementX * MOUSE_SENSITIVITY;
+      state.pitch = THREE.MathUtils.clamp(
+        state.pitch - event.movementY * MOUSE_SENSITIVITY,
+        -MAX_PITCH,
+        MAX_PITCH
+      );
+      applyCameraRotation();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
+        event.preventDefault();
+      }
+
+      if (event.code === 'KeyR') {
+        resetPlayer();
+        return;
+      }
+
+      state.keys.add(event.code);
+
+      if (event.code === 'Space' && state.locked && state.grounded) {
+        state.velocityY = JUMP_VELOCITY;
+        state.grounded = false;
+      }
+    });
+
+    document.addEventListener('keyup', (event) => {
+      state.keys.delete(event.code);
+    });
+
+    function resolveCollisions(pos) {
+      const { bounds, colliders } = room;
+
+      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX + PLAYER_RADIUS, bounds.maxX - PLAYER_RADIUS);
+      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ + PLAYER_RADIUS, bounds.maxZ - PLAYER_RADIUS);
+
+      for (const col of colliders) {
+        if (col.type !== 'cylinder') continue;
+        const dx = pos.x - col.x;
+        const dz = pos.z - col.z;
+        const minDist = col.radius + PLAYER_RADIUS;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < minDist * minDist) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const push = minDist - dist;
+            pos.x += (dx / dist) * push;
+            pos.z += (dz / dist) * push;
+          } else {
+            pos.z += minDist;
+          }
+        }
+      }
+
+      pos.x = THREE.MathUtils.clamp(pos.x, bounds.minX + PLAYER_RADIUS, bounds.maxX - PLAYER_RADIUS);
+      pos.z = THREE.MathUtils.clamp(pos.z, bounds.minZ + PLAYER_RADIUS, bounds.maxZ - PLAYER_RADIUS);
+    }
+
+    function updatePlayer(dt) {
+      let inputZ = 0;
+      let inputX = 0;
+
+      if (state.locked) {
+        if (state.keys.has('KeyW') || state.keys.has('ArrowUp')) inputZ += 1;
+        if (state.keys.has('KeyS') || state.keys.has('ArrowDown')) inputZ -= 1;
+        if (state.keys.has('KeyD') || state.keys.has('ArrowRight')) inputX += 1;
+        if (state.keys.has('KeyA') || state.keys.has('ArrowLeft')) inputX -= 1;
+      }
+
+      forwardVec.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      rightVec.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+
+      moveVec.set(0, 0, 0);
+      moveVec.addScaledVector(forwardVec, inputZ);
+      moveVec.addScaledVector(rightVec, inputX);
+
+      const isMoving = moveVec.lengthSq() > 0.0001;
+      const isSprinting = state.keys.has('ShiftLeft') || state.keys.has('ShiftRight');
+      const speed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+
+      if (isMoving) {
+        moveVec.normalize();
+        playerRoot.position.x += moveVec.x * speed * dt;
+        playerRoot.position.z += moveVec.z * speed * dt;
+      }
+
+      state.velocityY -= GRAVITY * dt;
+      playerRoot.position.y += state.velocityY * dt;
+
+      if (playerRoot.position.y <= room.bounds.minY) {
+        playerRoot.position.y = room.bounds.minY;
+        state.velocityY = 0;
+        state.grounded = true;
+      }
+
+      resolveCollisions(playerRoot.position);
+
+      const horizontalSpeed = isMoving ? speed : 0;
+      playerCharacter.userData.update(dt, {
+        time: state.elapsed,
+        isMoving,
+        moveSpeed: horizontalSpeed,
+        isGrounded: state.grounded,
+        headPitch: THREE.MathUtils.clamp(state.pitch * 0.65, -0.45, 0.42)
+      });
+
+      cloneCharacter.userData.update(dt, {
+        time: state.elapsed,
+        isMoving: false,
+        moveSpeed: 0,
+        isGrounded: true,
+        headPitch: -0.04
+      });
+    }
+
+    function onResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    window.addEventListener('resize', onResize);
+
+    applyCameraRotation();
+
+    let lastTime = performance.now();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - lastTime) * 0.001, 0.05);
+      lastTime = now;
+      state.elapsed += dt;
+
+      updatePlayer(dt);
+
+      mirrorRenderDepth = 0;
+      playerCharacter.visible = false;
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
